@@ -41,10 +41,33 @@ async function getSaveDir() {
 
 // 注册进度监听（只注册一次），缓存当前进度
 let currentProgressCb = null;
+// 当前转换任务 id（用于取消与进度过滤）
+let activeTaskId = null;
 if (window.saveAndConvert) {
-  window.saveAndConvert.onProgress(({ inputPath, progress }) => {
+  window.saveAndConvert.onProgress(({ inputPath, progress, taskId }) => {
+    // 有 taskId 时按任务过滤，避免旧任务的进度污染当前界面
+    if (activeTaskId && taskId && taskId !== activeTaskId) return;
     if (currentProgressCb) currentProgressCb({ inputPath, progress });
   });
+
+  // 页面切走 / 窗口关闭时取消在途任务，避免后台空转占用资源
+  window.addEventListener('beforeunload', () => {
+    if (activeTaskId && window.saveAndConvert.cancelConvert) {
+      window.saveAndConvert.cancelConvert(activeTaskId);
+    }
+  });
+}
+
+/**
+ * 取消当前转换任务（供页面切换或用户主动取消调用）
+ */
+export function cancelActiveConversion() {
+  if (activeTaskId && window.saveAndConvert && window.saveAndConvert.cancelConvert) {
+    window.saveAndConvert.cancelConvert(activeTaskId);
+    activeTaskId = null;
+    return true;
+  }
+  return false;
 }
 
 export function initTools() {
@@ -172,15 +195,19 @@ export function initTools() {
       // 启动转换（如无 IPC 桥则降级为模拟进度）
       let result;
       if (window.saveAndConvert && currentFile.path) {
+        // 生成任务 id：用于进度过滤与随时取消
+        activeTaskId = `task_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
         result = await window.saveAndConvert.convertFile({
           inputPath: currentFile.path,
           basePath: saveDir,
           targetFormat,
           lang: getCurrentLang(),
+          taskId: activeTaskId,
         });
       } else {
         result = await simulateConvertProgress(currentFile);
       }
+      activeTaskId = null;
 
       // 完成态
       if (result && result.ok) {
@@ -216,13 +243,20 @@ export function initTools() {
         throw new Error(result && result.error ? result.error : '未知错误');
       }
     } catch (err) {
+      const cancelled = /取消/.test(err.message || '');
       convertBtn.classList.remove('converting');
-      convertBtn.classList.add('error');
-      showToast(t('toast.convertError', { msg: err.message || '转换失败' }));
-      setTimeout(() => {
+      if (cancelled) {
+        // 页面切换导致的中断：静默复位，不弹错误提示
         resetConvertBtn();
-      }, 1800);
+      } else {
+        convertBtn.classList.add('error');
+        showToast(t('toast.convertError', { msg: err.message || '转换失败' }));
+        setTimeout(() => {
+          resetConvertBtn();
+        }, 1800);
+      }
     } finally {
+      activeTaskId = null;
       currentProgressCb = null;
     }
   });

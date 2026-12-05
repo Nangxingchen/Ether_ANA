@@ -30,6 +30,9 @@ function flushPendingSwitch() {
     // 使用 translate3d 而非 translateX，强制独立合成层，与 CSS will-change: transform 配合
     track.style.transform = `translate3d(-${currentIndex * 25}%, 0, 0)`;
   }
+
+  // 3. 广播页面切换事件：供需要随页面切换中断后台任务的模块监听
+  document.dispatchEvent(new CustomEvent('pagechange', { detail: { index: currentIndex } }));
 }
 
 export const pageManager = {

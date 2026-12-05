@@ -12,15 +12,26 @@ files:
   - build/src/**/*
   - build/assets/**/*
   - package.json
+  # 运行时依赖（PDF 解析 / DOCX 生成），显式声明避免漏打
+  - node_modules/pdf-parse/**/*
+  - node_modules/pdfjs-dist/**/*
+  - node_modules/@napi-rs/**/*
+  - node_modules/docx/**/*
+  - node_modules/fflate/**/*
+  - node_modules/nanoid/**/*
 
 # 覆盖 package.json 中的 main 和 version（不修改源文件）
 extraMetadata:
   main: build/src/main/main.js
-  version: 2.3.0
+  version: 2.5.1
 
 # asar 打包（额外保护层）
 asar: true
-asarUnpack: []
+# 原生 .node 二进制必须解包到 app.asar.unpacked 才能被加载
+# pdfjs 的 worker 以 ESM 动态导入方式加载，同样需要解包成真实文件
+asarUnpack:
+  - "**/*.node"
+  - "**/pdfjs-dist/**"
 
 # Windows 目标
 win:

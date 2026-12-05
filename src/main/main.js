@@ -8,6 +8,26 @@ const shortcutManager = require('./shortcut-manager');
 const settingsManager = require('./settings-manager');
 const trayManager = require('./tray-manager');
 const converter = require('./converter');
+const { ConversionPool, recommendedPoolSize } = require('./conversion/pool');
+const { spawnConversionWorker } = require('./conversion/worker-spawn');
+
+// ---------- 转换任务池（懒加载：首次转换时才拉起工作进程） ----------
+let conversionPool = null;
+
+function getConversionPool() {
+  if (!conversionPool) {
+    conversionPool = new ConversionPool({
+      size: recommendedPoolSize(),
+      spawnWorker: spawnConversionWorker,
+      resolveOutput: (payload) => converter.resolveOutputPath(payload),
+      // 空闲 60s 才回收工作进程，避免频繁重建
+      idleTimeoutMs: 60000,
+      log: (msg) => console.log('[conversion-pool] ' + msg),
+    });
+    console.log('[conversion-pool] 已启动，并发上限 =', conversionPool.size);
+  }
+  return conversionPool;
+}
 
 // Windows 任务栏图标关联：必须在 app ready 之前设置
 // AppUserModelId 让 Windows 将任务栏图标、通知、快捷方式正确关联到此应用
@@ -152,22 +172,39 @@ function registerIpc() {
     return true;
   });
 
-  // 转换文件：完整转换功能 + NANConvert 文件夹结构
-  ipcMain.handle('convert-file', async (_e, { inputPath, basePath, targetFormat, lang }) => {
+  // 转换文件：任务派发到独立工作进程，主进程/UI 全程不阻塞
+  ipcMain.handle('convert-file', async (_e, payload) => {
     const win = windowManager.getMainWindow();
+    const pool = getConversionPool();
+    const taskId = (payload && payload.taskId) || `task_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
     try {
-      const result = await converter.convertFile(
-        { inputPath, basePath, targetFormat, lang },
-        (progress) => {
+      return await pool.submit({
+        id: taskId,
+        payload,
+        onProgress: (progress) => {
           if (win && !win.isDestroyed()) {
-            win.webContents.send('convert-progress', { inputPath, progress });
+            win.webContents.send('convert-progress', {
+              inputPath: payload.inputPath,
+              taskId,
+              progress,
+            });
           }
-        }
-      );
-      return result;
+        },
+      });
     } catch (err) {
       return { ok: false, error: err.message || '转换失败' };
     }
+  });
+
+  // 取消转换任务（排队中直接移除，执行中终止工作进程并清理半成品）
+  ipcMain.handle('convert-cancel', (_e, taskId) => {
+    return getConversionPool().cancel(taskId);
+  });
+
+  // 转换池运行状态（用于性能观测与调试）
+  ipcMain.handle('conversion:pool-info', () => {
+    return getConversionPool().stats();
   });
 
   // ---------- 设置管理 IPC ----------
@@ -308,6 +345,14 @@ app.whenReady().then(() => {
     trayManager.createTray(mainWindow);
   }
 
+  // 预热转换工作进程：延后到首屏绘制之后执行，
+  // 把进程创建开销放到空闲时段，避免用户首次转换时等待进程启动
+  setTimeout(() => {
+    try {
+      getConversionPool().warmup();
+    } catch (_) {}
+  }, 3000);
+
   // macOS：点击 Dock 图标重新创建窗口
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -322,8 +367,11 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-// 退出前注销全局快捷键，清理托盘
+// 退出前注销全局快捷键，清理托盘与转换工作进程
 app.on('will-quit', () => {
   shortcutManager.unregister();
   trayManager.destroyTray();
+  if (conversionPool) {
+    conversionPool.dispose().catch(() => {});
+  }
 });

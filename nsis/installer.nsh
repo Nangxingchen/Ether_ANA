@@ -13,7 +13,7 @@
   ; ---------- 写入应用信息到注册表 ----------
   WriteRegStr HKCU "Software\EtherNANConverter" "InstallPath" "$INSTDIR"
   WriteRegStr HKCU "Software\EtherNANConverter" "DisplayName" "以太NAN文件转换器"
-  WriteRegStr HKCU "Software\EtherNANConverter" "Version" "2.3.0"
+  WriteRegStr HKCU "Software\EtherNANConverter" "Version" "2.5.1"
   WriteRegStr HKCU "Software\EtherNANConverter" "Publisher" "以太工作室"
 
   ; ---------- 默认开机自启动 ----------
@@ -22,6 +22,12 @@
   ; ---------- 开始菜单添加卸载入口 ----------
   CreateDirectory "$SMPROGRAMS\以太NAN文件转换器"
   CreateShortCut "$SMPROGRAMS\以太NAN文件转换器\卸载以太NAN文件转换器.lnk" "$INSTDIR\${UNINSTALL_FILENAME}"
+
+  ; ---------- 刷新 Windows 图标缓存 ----------
+  ; 首次安装后资源管理器可能仍缓存旧图标，导致快捷方式 / 任务栏图标显示不出来，
+  ; 这里主动通知外壳并重建图标缓存，安装完成即可看到正确图标，无需重启系统或应用
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  ExecWait '"$SYSDIR\ie4uinit.exe" -show' $0
 !macroend
 
 ; ==========================================
@@ -42,4 +48,7 @@
 
   ; ---------- 删除开始菜单文件夹 ----------
   RMDir /r "$SMPROGRAMS\以太NAN文件转换器"
+
+  ; ---------- 刷新图标缓存，避免卸载后残留旧图标 ----------
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend

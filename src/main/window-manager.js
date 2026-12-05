@@ -27,7 +27,14 @@ function createMainWindow() {
   mainWindow.loadURL('app://renderer/index.html');
 
   // 就绪后显示，消除白屏闪烁
-  mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.once('ready-to-show', () => {
+    mainWindow.show();
+    // 首次安装后由安装器直接启动时，Windows 任务栏可能沿用未缓存的旧图标；
+    // 窗口显示后再次显式设置图标，强制刷新任务栏 / Alt+Tab 图标，无需重启应用
+    try {
+      mainWindow.setIcon(path.join(__dirname, '../../assets/icon.ico'));
+    } catch (_) {}
+  });
 
   // 将最大化 / 还原事件转发给渲染层，便于切换图标
   mainWindow.on('maximize', () => {

@@ -41,6 +41,10 @@ contextBridge.exposeInMainWorld('saveAndConvert', {
   openPath: (p) => ipcRenderer.invoke('open-path-in-shell', p),
   // 启动文件转换，返回 { ok, outputPath, outputDir, error }
   convertFile: (payload) => ipcRenderer.invoke('convert-file', payload),
+  // 取消转换任务（排队中直接移除，执行中终止工作进程并清理半成品）
+  cancelConvert: (taskId) => ipcRenderer.invoke('convert-cancel', taskId),
+  // 查询转换池状态（并发上限 / 运行中 / 排队数）
+  getPoolInfo: () => ipcRenderer.invoke('conversion:pool-info'),
   // 监听转换进度，返回取消订阅函数
   onProgress: (cb) => {
     const handler = (_e, data) => cb(data);

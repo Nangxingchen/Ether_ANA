@@ -1,10 +1,11 @@
 {
   "name": "file-converter",
-  "version": "v2.3.0-Bata",
+  "version": "2.5.1",
   "description": "文件转换工作台 - 的现代玻璃拟态桌面应用",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
+    "test": "node tests/pdf-conversion.test.js && node tests/conversion-pool.test.js && node tests/conversion-integration.test.js && node tests/conversion-perf.test.js",
     "build:obfuscate": "node scripts/obfuscate.js",
     "build:win": "node scripts/obfuscate.js && electron-builder --win",
     "build": "node scripts/obfuscate.js && electron-builder"
@@ -18,5 +19,8 @@
     "jimp": "^1.6.1",
     "png-to-ico": "^3.0.2"
   },
-  "dependencies": {}
+  "dependencies": {
+    "docx": "^9.16.2",
+    "pdf-parse": "^2.4.5"
+  }
 }

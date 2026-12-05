@@ -4,7 +4,7 @@ import { initDock } from './dock.js';
 import { pageManager } from './page-manager.js';
 import { delegateToggles } from './utils.js';
 import { initSettings } from './settings.js';
-import { initTools } from './tools.js';
+import { initTools, cancelActiveConversion } from './tools.js';
 import { initBackground } from './background.js';
 import { initAbout } from './about.js';
 import { initI18n } from './i18n.js';
@@ -20,6 +20,10 @@ function init() {
   initTitlebar();       // 初始化标题栏按钮 + 主题切换按钮
   initDock();           // 初始化底部 Dock
   initTools();          // 初始化工具页文件转换
+  // 离开工具页时取消在途转换任务，避免后台空转占用资源
+  document.addEventListener('pagechange', (e) => {
+    if (e.detail && e.detail.index !== 1) cancelActiveConversion();
+  });
   initSettings();       // 初始化设置页主题开关 + 语言选择器
   initBackground();     // 初始化透明背景控制
   initAbout();          // 初始化关于页 NAN 动画 + 头像唱片动画
